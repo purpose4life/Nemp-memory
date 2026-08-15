@@ -20,29 +20,15 @@ Retrieve a memory from global storage by exact key or search.
 When the user invokes `/nemp:recall-global`, follow these steps:
 
 ### 1. Load Global Memories
-Read ONLY from global storage:
 
-```bash
-if [ -f "$HOME/.nemp/memories.json" ]; then
-  cat "$HOME/.nemp/memories.json"
-else
-  echo '{"memories":[]}'
-fi
-```
+Read ONLY global storage, as described under "Global storage" in
+`${CLAUDE_PLUGIN_ROOT}/shared/storage.md`. A missing file means no global
+memories — do not create it.
 
 ### 2. Search Strategy
 
-**Phase 1: Exact Key Match**
-- Look for a memory where `key` exactly matches the query
-- If found, return immediately
-
-**Phase 2: Partial Key Match**
-- Look for memories where the key CONTAINS the query (case-insensitive)
-- Example: query "editor" matches key "preferred-editor"
-
-**Phase 3: Value Search**
-- Search the `value` field for the query terms (case-insensitive)
-- Rank by number of matching words
+Run phases 1-3 of `${CLAUDE_PLUGIN_ROOT}/shared/search-strategy.md` against the
+global memories only (e.g. query "editor" matches key "preferred-editor").
 
 ### 3. Return Results
 

@@ -18,13 +18,9 @@ When the user invokes `/nemp:list-global`, follow these steps:
 
 ### 1. Load Global Memories
 
-```bash
-if [ -f "$HOME/.nemp/memories.json" ]; then
-  cat "$HOME/.nemp/memories.json"
-else
-  echo '{"memories":[]}'
-fi
-```
+Read ONLY global storage, as described under "Global storage" in
+`${CLAUDE_PLUGIN_ROOT}/shared/storage.md`. A missing file means no global
+memories — do not create it.
 
 ### 2. Format Output
 

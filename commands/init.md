@@ -128,7 +128,9 @@ Package Manager: [npm/yarn/pnpm/bun from lockfile in Step 1]
 
 **CRITICAL: Do NOT call /nemp:save individually for each memory. Build the full JSON object and write once.**
 
-Only include keys for things actually detected. Compress all values to under 100 characters.
+Only include keys for things actually detected. Compress all values following
+`${CLAUDE_PLUGIN_ROOT}/shared/value-compression.md`, keeping auto-detected values
+under 100 characters.
 ```json
 {
   "stack": {
@@ -155,54 +157,25 @@ Only include keys for things actually detected. Compress all values to under 100
 }
 ```
 
-Write this to `.nemp/memories.json` in a single operation:
-```bash
-mkdir -p .nemp
-```
-
-Then use the Write tool to save the complete JSON.
+Write this to `.nemp/memories.json` in a single operation, creating the directory
+as described in `${CLAUDE_PLUGIN_ROOT}/shared/storage.md`, then use the Write
+tool to save the complete JSON.
 
 If `.nemp/memories.json` already exists, merge: preserve existing keys, only add/update detected keys.
 
 ### Step 6: Log the Init Operation
-```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] INIT agent=nemp-init memories_saved=<count>" >> .nemp/access.log
-```
+
+Append an `INIT` entry as specified in `${CLAUDE_PLUGIN_ROOT}/shared/access-log.md`.
 
 ### Step 7: Generate MEMORY.md Index
 
-Create or update `.nemp/MEMORY.md`:
-```markdown
-# Nemp Memory Index
+Create or update `.nemp/MEMORY.md` following
+`${CLAUDE_PLUGIN_ROOT}/shared/memory-index.md`.
 
-> Auto-generated. Last updated: [YYYY-MM-DD HH:MM]
+### Step 8: Sync CLAUDE.md (REQUIRED)
 
-## Stored Memories
-
-| Key | Preview | Agent | Updated |
-|-----|---------|-------|---------|
-| stack | Next.js 14 + TypeScript... | nemp-init | 2026-02-11 |
-| database | PostgreSQL via Prisma | nemp-init | 2026-02-11 |
-| auth | NextAuth.js with JWT | nemp-init | 2026-02-11 |
-
-## Files
-
-| File | Purpose |
-|------|---------|
-| `memories.json` | All stored memories (key-value pairs) |
-| `access.log` | Read/write audit trail |
-| `config.json` | Plugin configuration |
-| `MEMORY.md` | This index file |
-```
-
-### Step 8: Check Auto-Sync Config (REQUIRED)
-
-After saving all memories, check:
-```bash
-[ -f ".nemp/config.json" ] && cat .nemp/config.json
-```
-
-If `"autoSync": true`, generate and update CLAUDE.md with all memories grouped by category. Same logic as save.md.
+After saving all memories, run the full procedure in
+`${CLAUDE_PLUGIN_ROOT}/shared/claude-md-sync.md`.
 
 ### Step 9: Show Completion
 ✓ Nemp initialized! Saved [X] memories.
@@ -219,7 +192,6 @@ package-manager: pnpm
 ## Important Notes
 
 - Only save memories for things actually detected
-- Compress values: "Next.js 14 + TypeScript" not "We are using Next.js version 14 with TypeScript"
 - If memories already exist, merge — don't overwrite without asking
 - All memories get `agent_id: "nemp-init"` and `tags: ["auto-detected"]`
 

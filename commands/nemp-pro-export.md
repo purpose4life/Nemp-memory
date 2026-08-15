@@ -50,11 +50,8 @@ Before generating any export file, perform these steps to load and prepare memor
 
 ### Step 2: Read memories.json
 
-Read `.nemp/memories.json` using the Read tool:
-
-```bash
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json
-```
+Read the project store with the Read tool as described in
+`${CLAUDE_PLUGIN_ROOT}/shared/storage.md`.
 
 If the file does not exist, stop and show:
 
@@ -65,76 +62,15 @@ If the file does not exist, stop and show:
    To save a memory: /nemp:save <key> <value>
 ```
 
-### Step 3: Parse the Memories Array
+### Step 3: Parse, Filter, Group and Sort
 
-The file uses the new array format:
+Parse both supported file formats and skip extinct memories as specified under
+"File Formats" in `${CLAUDE_PLUGIN_ROOT}/shared/storage.md`, then group and sort
+the remaining memories as specified in
+`${CLAUDE_PLUGIN_ROOT}/shared/provider-export.md`.
 
-```json
-{
-  "memories": [
-    {
-      "key": "version",
-      "value": "0.3.0",
-      "created": "2026-02-26T16:00:00.000Z",
-      "updated": "2026-02-26T16:00:00.000Z",
-      "projectPath": "C:/Users/...",
-      "agent_id": "nemp-init",
-      "tags": ["auto-detected"]
-    }
-  ]
-}
-```
-
-**Backward compatibility:** Some older files store memories as a flat object (keys at the top level):
-
-```json
-{
-  "stack": { "value": "Next.js", "created": "...", "updated": "..." },
-  "auth":  { "value": "NextAuth", "created": "...", "updated": "..." }
-}
-```
-
-If the parsed JSON does not have a `memories` array, treat each top-level key as a memory entry, converting it to the array format internally:
-
-```
-key = the JSON key name
-value = entry.value
-created = entry.created
-updated = entry.updated
-type = entry.type (if present, else undefined)
-vitality = entry.vitality (if present, else undefined)
-confidence = entry.confidence (if present, else undefined)
-```
-
-### Step 4: Filter Out Extinct Memories
-
-Skip any memory where `vitality.state === "extinct"`. These memories are considered dead and must not appear in export files.
-
-For Cortex-enhanced memories, `vitality` is an object. For plain memories, `vitality` is absent — treat absent vitality as active (do not skip).
-
-### Step 5: Group by Type
-
-Group the remaining memories by their `type` field. Valid type values are: `"fact"`, `"rule"`, `"procedure"`, `"preference"`, `"warning"`, `"decision"`. Memories without a `type` field go under `"Other"`.
-
-**Group order for output (always in this sequence, skip empty groups):**
-
-1. Facts
-2. Rules
-3. Procedures
-4. Preferences
-5. Warnings
-6. Decisions
-7. Other
-
-Do not emit a section header for a group that has zero memories.
-
-### Step 6: Sort Within Groups
-
-Within each group, sort memories alphabetically by `key` (case-insensitive, A → Z).
-
-### Step 7: Token Budget Check
-
-After grouping, estimate the output size. Target under 4000 tokens total (approximately 16 000 characters). If the estimated output would exceed this, warn the user at the end of the confirmation message but proceed with full export. Do not truncate content silently.
+The same reference defines the token budget check: warn in the confirmation
+message when the estimate is over budget, but never truncate silently.
 
 ---
 
@@ -144,44 +80,8 @@ Generate `AGENTS.md` in the project root for Codex CLI.
 
 ### Step 8a: Build AGENTS.md Content
 
-Using the prepared groups from Steps 2-7, generate the following markdown:
-
-```
-# Project Memory (powered by Nemp)
-> Auto-generated. Do not edit manually. Source: .nemp/memories.json
-> Last exported: <ISO timestamp> | Memories: <count> | Nemp Pro
-
-## Facts
-- <key>: <value>
-- <key>: <value>
-
-## Rules
-- <key>: <value>
-
-## Procedures
-- <key>: <value>
-
-## Preferences
-- <key>: <value>
-
-## Warnings
-- <key>: <value>
-
-## Decisions
-- <key>: <value>
-
-## Other
-- <key>: <value>
-
----
-To update: save memories with /nemp:save in Claude Code, then /nemp-pro:export --codex
-To write back: add entries to .nemp/memories.json following existing format
-```
-
-- Replace `<ISO timestamp>` with the current UTC time in ISO-8601 format.
-- Replace `<count>` with the number of memories being exported (after filtering extinct).
-- Only include section headers for groups that have at least one memory.
-- Each bullet line is `- <key>: <value>`.
+Using the prepared groups, generate the Codex file exactly as specified in
+`${CLAUDE_PLUGIN_ROOT}/shared/provider-export.md`.
 
 ### Step 9a: Write AGENTS.md
 
@@ -210,52 +110,14 @@ Generate `.cursor/rules/nemp-memory.mdc` in the project root for Cursor.
 
 ### Step 8b: Ensure Directory Exists
 
-Check whether `.cursor/rules/` exists and create it if not:
-
-```bash
-mkdir -p .cursor/rules
-```
+Create `.cursor/rules/` if needed, as specified in
+`${CLAUDE_PLUGIN_ROOT}/shared/provider-export.md`.
 
 ### Step 9b: Build MDC Content
 
-Using the prepared groups from Steps 2-7, generate the following MDC file (YAML frontmatter + markdown body):
-
-```
----
-description: Project memory and coding context managed by Nemp Memory
-globs: ["**/*"]
-alwaysApply: true
----
-
-# Project Memory (powered by Nemp)
-
-## Facts
-- <key>: <value>
-
-## Rules
-- <key>: <value>
-
-## Procedures
-- <key>: <value>
-
-## Preferences
-- <key>: <value>
-
-## Warnings
-- <key>: <value>
-
-## Decisions
-- <key>: <value>
-
-## Other
-- <key>: <value>
-
-<!-- Generated by Nemp Pro. Source: .nemp/memories.json -->
-<!-- Last exported: <ISO timestamp> | Memories: <count> -->
-```
-
-- Only include section headers for groups with at least one memory.
-- The `<!-- -->` comment lines are always placed at the very end of the file.
+Using the prepared groups, generate the Cursor MDC file (YAML frontmatter +
+shared body) exactly as specified in
+`${CLAUDE_PLUGIN_ROOT}/shared/provider-export.md`.
 
 ### Step 10b: Write the MDC File
 
@@ -282,39 +144,8 @@ Generate `.windsurfrules` in the project root for Windsurf.
 
 ### Step 8c: Build .windsurfrules Content
 
-Using the prepared groups from Steps 2-7, generate plain markdown with no YAML frontmatter:
-
-```
-# Project Memory (powered by Nemp)
-> Auto-generated. Do not edit manually. Source: .nemp/memories.json
-> Last exported: <ISO timestamp> | Memories: <count> | Nemp Pro
-
-## Facts
-- <key>: <value>
-
-## Rules
-- <key>: <value>
-
-## Procedures
-- <key>: <value>
-
-## Preferences
-- <key>: <value>
-
-## Warnings
-- <key>: <value>
-
-## Decisions
-- <key>: <value>
-
-## Other
-- <key>: <value>
-
----
-To update: save memories with /nemp:save in Claude Code, then /nemp-pro:export --windsurf
-```
-
-- Only include section headers for groups with at least one memory.
+Using the prepared groups, generate the Windsurf file exactly as specified in
+`${CLAUDE_PLUGIN_ROOT}/shared/provider-export.md`.
 
 ### Step 9c: Write .windsurfrules
 
@@ -346,7 +177,9 @@ Execute the following in order:
 1. **Codex export**: perform Steps 8a–10a to generate `AGENTS.md`.
 2. **Cursor export**: perform Steps 8b–11b to generate `.cursor/rules/nemp-memory.mdc`.
 3. **Windsurf export**: perform Steps 8c–10c to generate `.windsurfrules`.
-4. **CLAUDE.md sync**: generate the Nemp section of `CLAUDE.md` from memories (same logic as `/nemp:export`). Update only the Nemp section; preserve all other content.
+4. **CLAUDE.md sync**: generate and write the Nemp section of `CLAUDE.md`
+   following `${CLAUDE_PLUGIN_ROOT}/shared/claude-md-sync.md`. Like
+   `/nemp:export`, this is explicit and skips the `autoSync` check.
 
 ### Step 9d: Confirm to User
 
@@ -521,24 +354,16 @@ User: `/nemp-pro:export --codex`
 - **Empty memories after filtering extinct**: Export an empty file with only the header and footer lines. Inform user: `⚠️ All memories are extinct or no memories exist. Exported empty file.`
 - **Write permission error**: Report the OS error and suggest checking file permissions.
 - **Malformed memories.json (invalid JSON)**: Report: `❌ memories.json is not valid JSON. Check the file for syntax errors.` and stop.
-- **Old flat-object format**: Handle transparently via the backward-compatibility logic in Step 3.
+- **Old flat-object format**: Handle transparently via the shared storage reference (Step 3).
 - **.cursor/rules/ directory cannot be created**: Report error and suggest creating the directory manually.
 
 ## Implementation Notes
 
-**Extinct filtering is mandatory.** Never export a memory with `vitality.state === "extinct"` regardless of its other fields.
+Extinct filtering, conditional group headings, case-insensitive sorting, the
+token estimate, Write-tool-only file writes and the Cursor directory creation are
+all specified in `${CLAUDE_PLUGIN_ROOT}/shared/provider-export.md`.
 
-**Section headers are conditional.** Only emit a `## Facts` heading (or any other group heading) if that group contains at least one non-extinct memory. Do not emit empty sections.
-
-**Alphabetical sort is case-insensitive.** Sort by `key.toLowerCase()` within each group.
-
-**Token estimate formula:** `tokens ≈ round(character_count / 4)`. Use length of the final file content string, not the raw JSON.
-
-**Write tool usage:** Use the Write tool for creating or overwriting export files. Never use Bash redirection or echo for file writes.
-
-**Directory creation for Cursor:** Always run `mkdir -p .cursor/rules` before writing the MDC file, even if it appears to already exist, to avoid path errors.
-
-**CLAUDE.md sync in --all:** Follow the same section-detection logic as `/nemp:export` — find and replace only the `## Project Context (via Nemp Memory)` section, preserving all other content.
+**CLAUDE.md sync in --all:** Follow `${CLAUDE_PLUGIN_ROOT}/shared/claude-md-sync.md` — only the `## Project Context (via Nemp Memory)` section is replaced, all other content is preserved.
 
 ## Related Commands
 
