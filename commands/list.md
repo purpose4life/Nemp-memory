@@ -18,13 +18,9 @@ List all saved memory keys.
 When the user invokes `/nemp:list`, follow these steps:
 
 ### 1. Load Memories from Both Locations
-```bash
-# Check and read project memories
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json
 
-# Check and read global memories
-[ -f "$HOME/.nemp/memories.json" ] && cat $HOME/.nemp/memories.json
-```
+Read both storage locations as described in
+`${CLAUDE_PLUGIN_ROOT}/shared/storage.md`.
 
 ### 2. Format Output
 
@@ -45,28 +41,8 @@ Total: 4 memories across all sources
 
 ### 3. Update MEMORY.md Index
 
-**After listing, regenerate `.nemp/MEMORY.md` to keep the index current.**
-```markdown
-# Nemp Memory Index
-
-> Auto-generated. Last updated: [YYYY-MM-DD HH:MM]
-
-## Stored Memories
-
-| Key | Preview | Agent | Updated |
-|-----|---------|-------|---------|
-| auth-flow | NextAuth.js with JWT... | nemp-init | 2026-02-11 |
-| db-config | PostgreSQL via Prisma... | backend | 2026-02-11 |
-
-## Files
-
-| File | Purpose |
-|------|---------|
-| `memories.json` | All stored memories |
-| `access.log` | Read/write audit trail |
-| `config.json` | Plugin configuration |
-| `MEMORY.md` | This index file |
-```
+**After listing, regenerate `.nemp/MEMORY.md` to keep the index current**,
+following `${CLAUDE_PLUGIN_ROOT}/shared/memory-index.md`.
 
 ### 4. Empty State
 

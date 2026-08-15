@@ -21,157 +21,39 @@ Extract the key (first argument) and value (everything after the key).
 
 ### 2. Compress Value (Token Optimization)
 
-**IMPORTANT: Always compress the value before storing to minimize token usage.**
+Compress the value following `${CLAUDE_PLUGIN_ROOT}/shared/value-compression.md`.
 
-Apply these compression rules:
-- Remove filler words: "basically", "essentially", "the thing is", "it's worth noting"
-- Remove redundant phrases: "in order to" → "to", "due to the fact that" → "because"
-- Collapse whitespace and trim
-- Keep under 200 characters when possible — summarize longer values to their essential facts
-- Preserve all technical terms, file paths, package names, and version numbers exactly
+### 3. Resolve Storage Location
 
-**Example compressions:**
-BEFORE: "We decided to use NextAuth.js for authentication because it integrates well with Next.js and supports multiple providers including Google and GitHub OAuth"
-AFTER:  "NextAuth.js auth with Google + GitHub OAuth providers"
-BEFORE: "The database is PostgreSQL and we access it through the Prisma ORM which handles all our migrations and schema management"
-AFTER:  "PostgreSQL via Prisma ORM (migrations + schema)"
+Pick the scope and read (or initialize) the memories file as described in
+`${CLAUDE_PLUGIN_ROOT}/shared/storage.md`. `/nemp:save` defaults to project
+storage inside a git repository and global storage otherwise.
 
-### 3. Determine Storage Location
-- **Global storage**: `~/.nemp/memories.json` (cross-project memories)
-- **Project storage**: `.nemp/memories.json` in current working directory (project-specific)
+### 4. Detect Agent Identity
 
-Default to **project storage** if inside a git repository, otherwise use global storage.
+Resolve `agent_id` as described in `${CLAUDE_PLUGIN_ROOT}/shared/storage.md`
+("Agent Identity").
 
-### 3. Read or Initialize Storage
-Use Bash to check if the storage file exists and read it:
-```bash
-# For project storage
-if [ -f ".nemp/memories.json" ]; then
-  cat .nemp/memories.json
-else
-  mkdir -p .nemp && echo '{}' > .nemp/memories.json
-fi
-```
+### 5. Build the Memory Entry
 
-### 5. Detect Agent Identity
+Build the entry — base fields, inferred `type` and its decay rate, and the
+initial `confidence`, `vitality` and `links` blocks — exactly as specified in
+`${CLAUDE_PLUGIN_ROOT}/shared/cortex-fields.md`. Honour a `--type <type>` flag if
+the user passed one.
 
-Determine who is saving this memory:
-```bash
-echo "${CLAUDE_AGENT_NAME:-main}"
-```
+### 6. Update or Insert
+- If a memory with the same key exists, UPDATE it following the "Updating an
+  Existing Key" rules in `${CLAUDE_PLUGIN_ROOT}/shared/cortex-fields.md`
+- If no memory with that key exists, INSERT the new entry with its cortex fields
 
-Set `agent_id` to the agent name if available, otherwise `"main"`.
-
-### 6. Create Memory Entry
-Create a memory object with this structure:
-```json
-{
-  "key": "<user-provided-key>",
-  "value": "<compressed-value>",
-  "created": "<ISO-8601-timestamp>",
-  "updated": "<ISO-8601-timestamp>",
-  "agent_id": "<agent-name-or-main>",
-  "projectPath": "<current-working-directory-or-null>",
-  "tags": []
-}
-```
-
-### 6b. Auto-Type Inference
-
-After creating the base memory object, infer the memory type if not explicitly provided:
-
-**If the user passed a `--type <type>` flag**, use that value directly. Valid types: `fact`, `rule`, `preference`, `procedure`, `decision`, `assumption`, `temporary`, `goal`, `warning`, `error-pattern`, `hypothesis`.
-
-**Otherwise, apply these inference rules (first match wins):**
-- Key contains "todo", "fix", "temp" → `temporary`
-- Key contains "config", "setup" → `fact`
-- Key contains "bug", "error", "issue" → `error-pattern`
-- Key contains "goal", "milestone" → `goal`
-- Value starts with "always", "never", "must" → `rule`
-- Value starts with "try", "maybe", "consider" → `hypothesis`
-- Default: `fact`
-
-**Set `decay_rate` based on the inferred type:**
-| Type | Decay Rate |
-|------|-----------|
-| `fact` | 0.01/day |
-| `rule` | 0.01/day |
-| `preference` | 0.02/day |
-| `procedure` | 0.02/day |
-| `decision` | 0.03/day |
-| `assumption` | 0.03/day |
-| `temporary` | 0.08/day |
-| `goal` | 0 (no decay while active) |
-| `warning` | 0 (no decay) |
-| `error-pattern` | 0.02/day |
-| `hypothesis` | 0.06/day |
-
-### 6c. Initialize Cortex Fields
-
-Add these fields to every new memory entry alongside the base fields from Step 6:
-
-```json
-{
-  "type": "<inferred-type-from-6b>",
-  "confidence": {
-    "score": 0.90,
-    "source": "user-confirmed",
-    "reason": "Manually saved by user"
-  },
-  "vitality": {
-    "score": 50,
-    "trend": "stable",
-    "state": "active",
-    "reads": 0,
-    "last_read": null,
-    "reads_7d": 0,
-    "reads_30d": 0,
-    "foresight_loads": 0,
-    "foresight_skips": 0,
-    "agent_references": 0,
-    "update_count": 0,
-    "correction_events": 0,
-    "decay_rate": "<type-based-rate-from-6b>"
-  },
-  "links": {
-    "goals": [],
-    "conflicts": [],
-    "supersedes": null,
-    "superseded_by": null,
-    "causal": []
-  }
-}
-```
-
-### 6d. Update Existing Memories (Cortex Preservation)
-
-When UPDATING an existing key (not inserting new):
-1. Increment `vitality.update_count` by 1
-2. Preserve ALL existing cortex fields (`type`, `confidence`, `vitality`, `links`)
-3. Only overwrite `value`, `updated`, and `agent_id` as before
-4. If the existing memory lacks cortex fields (pre-cortex memory), initialize them with defaults:
-   - `type`: `"fact"`
-   - `confidence`: `{"score": 0.65, "source": "agent-inferred", "reason": "Pre-cortex memory"}`
-   - `vitality`: all fields set to 0/null, `score`: 50, `state`: "active", `trend`: "stable"
-   - `links`: `{"goals": [], "conflicts": [], "supersedes": null, "superseded_by": null, "causal": []}`
-
-### 7. Update or Insert
-- If a memory with the same key exists, UPDATE it (preserve `created`, update `updated`, `value`, and `agent_id`). Apply Step 6d for cortex field preservation.
-- If no memory with that key exists, INSERT the new memory with cortex fields from Step 6c
-
-### 8. Write Back to Storage
+### 7. Write Back to Storage
 Write the updated memories array back to the JSON file using the Write tool.
 
-### 9. Log the Write Operation
+### 8. Log the Write Operation
 
-**IMPORTANT: Always log write operations for audit trail.**
+Append a `WRITE` entry as specified in `${CLAUDE_PLUGIN_ROOT}/shared/access-log.md`.
 
-Append to `.nemp/access.log`:
-```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] WRITE key=<key> agent=<agent_id> chars=<value_length>" >> .nemp/access.log
-```
-
-### 9b. Contradiction Check
+### 8b. Contradiction Check
 
 After logging, scan existing memories for key-family overlap to detect potential conflicts:
 
@@ -189,48 +71,15 @@ After logging, scan existing memories for key-family overlap to detect potential
 
 Do NOT block the save. This is an informational warning only.
 
-### 10. Check Auto-Sync Config (REQUIRED)
+### 9. Sync CLAUDE.md (REQUIRED)
 
 **IMPORTANT: This step is MANDATORY. Always check and execute auto-sync if enabled.**
 
-Read the config file to check if auto-sync is enabled:
-```bash
-[ -f ".nemp/config.json" ] && cat .nemp/config.json
-```
+Run the full procedure in `${CLAUDE_PLUGIN_ROOT}/shared/claude-md-sync.md` — it
+covers the `autoSync` check, grouping, section generation and replacement. Set
+`syncPerformed = true` when a sync ran, for the confirmation message.
 
-If `.nemp/config.json` exists and contains `"autoSync": true`:
-
-**10a. Read all memories** from `.nemp/memories.json`
-
-**10b. Group memories by category** using these rules:
-- Keys containing "project" → "Project Info"
-- Keys containing "stack", "storage", "structure" → "Technical Details"
-- Keys containing "feature", "command" → "Features"
-- All other keys → "Other"
-
-**10c. Generate CLAUDE.md content:**
-```markdown
-## Project Context (via Nemp Memory)
-
-> Auto-generated by Nemp Memory. Last updated: [YYYY-MM-DD HH:MM]
-
-### [Category Name]
-
-| Key | Value |
-|-----|-------|
-| **key-name** | value content |
-
----
-```
-
-**10d. Update CLAUDE.md:**
-- If CLAUDE.md does NOT exist: Create it with the generated content
-- If CLAUDE.md exists with `## Project Context (via Nemp Memory)`: Replace everything from that heading to the next `---` (inclusive)
-- If CLAUDE.md exists without Nemp section: Append the generated content at the end
-
-**10e. Set `syncPerformed = true`** for the confirmation message
-
-### 11. Confirm to User
+### 10. Confirm to User
 
 Tell the user:
 - ✓ Memory saved: `<key>`

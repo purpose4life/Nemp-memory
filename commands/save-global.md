@@ -23,50 +23,37 @@ When the user invokes `/nemp:save-global`, follow these steps:
 ### 1. Parse Arguments
 Extract the key (first argument) and value (everything after the key).
 
-### 2. Storage Location
-Always use global storage: `~/.nemp/memories.json`
+### 2. Compress Value (Token Optimization)
 
-This memory will be available in ALL projects.
+Compress the value following `${CLAUDE_PLUGIN_ROOT}/shared/value-compression.md`.
 
-### 3. Ensure Directory Exists
-Create the ~/.nemp directory if it doesn't exist:
+### 3. Read or Initialize Global Storage
 
-```bash
-mkdir -p "$HOME/.nemp"
-```
+This command ALWAYS uses global storage (`~/.nemp/memories.json`), so the memory
+is available in ALL projects. Create the directory and read (or initialize) the
+file as described under "Global storage" in
+`${CLAUDE_PLUGIN_ROOT}/shared/storage.md`.
 
-### 4. Read or Initialize Storage
-Check if the storage file exists and read it:
+### 4. Build the Memory Entry
 
-```bash
-if [ -f "$HOME/.nemp/memories.json" ]; then
-  cat "$HOME/.nemp/memories.json"
-else
-  echo '{"memories":[]}' > "$HOME/.nemp/memories.json"
-  echo '{"memories":[]}'
-fi
-```
+Build the entry — base fields plus `"projectPath": null` and `"scope": "global"`,
+the inferred `type` and its decay rate, and the initial `confidence`, `vitality`
+and `links` blocks — as specified in
+`${CLAUDE_PLUGIN_ROOT}/shared/cortex-fields.md`.
 
-### 5. Create Memory Entry
-Create a memory object with this structure:
-```json
-{
-  "key": "<user-provided-key>",
-  "value": "<user-provided-value>",
-  "created": "<ISO-8601-timestamp>",
-  "updated": "<ISO-8601-timestamp>",
-  "projectPath": null,
-  "tags": [],
-  "scope": "global"
-}
-```
+### 5. Update or Insert
+- If a memory with the same key exists, UPDATE it following the "Updating an
+  Existing Key" rules in `${CLAUDE_PLUGIN_ROOT}/shared/cortex-fields.md`
+- If no memory with that key exists, INSERT the new entry with its cortex fields
 
-### 6. Update or Insert
-- If a memory with the same key exists, UPDATE it (preserve `created`, update `updated` and `value`)
-- If no memory with that key exists, INSERT the new memory
-
-### 7. Write Back to Storage
+### 6. Write Back to Storage
 Write the updated memories array back to `~/.nemp/memories.json` using the Write tool.
+
+### 7. Log the Write Operation
+
+When a project store exists in the working directory (`.nemp/` is present),
+append a `WRITE` entry as specified in
+`${CLAUDE_PLUGIN_ROOT}/shared/access-log.md`. Never create `.nemp/` just to log.
 
 ### 8. Confirm to User
 Tell the user:
