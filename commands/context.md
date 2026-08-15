@@ -162,8 +162,11 @@ For each memory that matches and will be displayed to the user, update its vital
 5. Write ALL updated memories back to memories.json in **one write operation** (do not write per-memory).
 
 **Log the operation:**
-```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] CONTEXT_READ agent=${CLAUDE_AGENT_NAME:-main} query=<query> matched=<n>" >> .nemp/access.log
+
+Append one line to `.nemp/access.log` using the Write tool, never with Bash `echo`/redirection — the query is untrusted user text and a query such as `$(...)` or `` `...` `` would be executed by the shell. Strip newlines and carriage returns from the query and truncate it to 200 characters first.
+
+```
+[<ISO-8601-UTC-timestamp>] CONTEXT_READ agent=<agent-name-or-main> query=<query> matched=<n>
 ```
 
 ### 5. Display Results

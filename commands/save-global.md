@@ -23,6 +23,10 @@ When the user invokes `/nemp:save-global`, follow these steps:
 ### 1. Parse Arguments
 Extract the key (first argument) and value (everything after the key).
 
+### 1b. Refuse to Store Secrets
+
+Global memories are plain text in `~/.nemp/memories.json` and get exported into files that are routinely committed. Apply the same secret check as `/nemp:save` (see `commands/save.md`, step 2b): if the value looks like an API key, token, password, private key, or a connection string containing credentials, refuse and suggest saving a reference to where the secret lives instead.
+
 ### 2. Storage Location
 Always use global storage: `~/.nemp/memories.json`
 
@@ -101,5 +105,5 @@ Memory saved globally: preferred-editor
 
 **Use project (`/nemp:save`) for:**
 - Project-specific architecture decisions
-- API keys or connection strings (project-specific)
+- Where project configuration lives (e.g. "DB URL comes from `DATABASE_URL` in `.env`") — never the credential value itself
 - Codebase-specific patterns

@@ -50,9 +50,15 @@ Read from both storage locations and merge:
 
 **IMPORTANT: Always log read operations for audit trail.**
 
-After finding a match, append to `.nemp/access.log`:
-```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] READ key=<key> agent=${CLAUDE_AGENT_NAME:-main} query=<original-query>" >> .nemp/access.log
+After finding a match, append one line to `.nemp/access.log` using the Write tool (read the file, append the line, write it back).
+
+**Never build the log line with Bash (`echo`, redirection, or any shell command).** The key and the query are untrusted user text: passed to a shell they would be interpreted, so a query such as `$(...)` or `` `...` `` would execute as a command.
+
+Before writing, sanitize `<key>` and `<original-query>`: replace any newline or carriage return with a space (otherwise a crafted query can forge extra log entries) and truncate each to 200 characters.
+
+Line format:
+```
+[<ISO-8601-UTC-timestamp>] READ key=<key> agent=<agent-name-or-main> query=<original-query>
 ```
 
 ### 3b. Update Vitality Tracking

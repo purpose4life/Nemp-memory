@@ -36,6 +36,26 @@ AFTER:  "NextAuth.js auth with Google + GitHub OAuth providers"
 BEFORE: "The database is PostgreSQL and we access it through the Prisma ORM which handles all our migrations and schema management"
 AFTER:  "PostgreSQL via Prisma ORM (migrations + schema)"
 
+### 2b. Refuse to Store Secrets
+
+Memories are plain-text files that get exported into `CLAUDE.md`, `AGENTS.md`, `.cursor/rules/`, and `.windsurfrules` — files that are routinely committed to git. Never store credentials there.
+
+If the value looks like a secret, do not save it. Treat these as secrets:
+- API keys and tokens (`sk-…`, `ghp_…`, `AKIA…`, JWTs, `Bearer …` headers)
+- Passwords, private keys (`-----BEGIN … PRIVATE KEY-----`), OAuth client secrets
+- Connection strings containing credentials (e.g. `postgres://user:password@host/db`)
+- Raw contents of `.env` files
+
+Instead, respond:
+```
+❌ Refused: the value looks like a credential.
+
+Nemp memories are plain text and get exported into files that are usually committed.
+Save a reference instead, e.g. /nemp:save db-url "read from DATABASE_URL in .env"
+```
+
+Save a redacted description of *where* the secret lives, never the secret itself.
+
 ### 3. Determine Storage Location
 - **Global storage**: `~/.nemp/memories.json` (cross-project memories)
 - **Project storage**: `.nemp/memories.json` in current working directory (project-specific)
@@ -166,9 +186,15 @@ Write the updated memories array back to the JSON file using the Write tool.
 
 **IMPORTANT: Always log write operations for audit trail.**
 
-Append to `.nemp/access.log`:
-```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] WRITE key=<key> agent=<agent_id> chars=<value_length>" >> .nemp/access.log
+Append one line to `.nemp/access.log` using the Write tool (read the file, append the line, write it back).
+
+**Never build the log line with Bash (`echo`, redirection, or any shell command).** The key is untrusted user text: passed to a shell it would be interpreted, so a key such as `$(...)` or `` `...` `` would execute as a command.
+
+Before writing, sanitize `<key>`: replace any newline or carriage return with a space and truncate to 200 characters. Never write the memory *value* to the log — only its length.
+
+Line format:
+```
+[<ISO-8601-UTC-timestamp>] WRITE key=<key> agent=<agent_id> chars=<value_length>
 ```
 
 ### 9b. Contradiction Check

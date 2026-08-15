@@ -64,9 +64,11 @@ If confirmed:
 3. Write the updated array back to the file
 
 ### 5. Log the Delete Operation
-```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] DELETE key=<key> agent=${CLAUDE_AGENT_NAME:-main}" >> .nemp/access.log
 ```
+[<ISO-8601-UTC-timestamp>] DELETE key=<key> agent=<agent-name-or-main>
+```
+
+Write this line with the Write tool (read the file, append the line, write it back), never with Bash `echo`/redirection — the key is untrusted user text and a key such as `$(...)` would be executed by the shell. Strip newlines and carriage returns from the key and truncate it to 200 characters first.
 
 ### 6. Check Auto-Sync Config (REQUIRED)
 
