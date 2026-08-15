@@ -165,8 +165,10 @@ Then use the Write tool to save the complete JSON.
 If `.nemp/memories.json` already exists, merge: preserve existing keys, only add/update detected keys.
 
 ### Step 6: Log the Init Operation
-```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] INIT agent=nemp-init memories_saved=<count>" >> .nemp/access.log
+
+Append one line to `.nemp/access.log` using the Write tool, never via Bash `echo`/redirection:
+```
+[<ISO-8601-UTC-timestamp>] INIT agent=nemp-init memories_saved=<count>
 ```
 
 ### Step 7: Generate MEMORY.md Index

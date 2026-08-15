@@ -66,6 +66,8 @@ Activities saved to: .nemp-pro/activity.log
 Review with: /nemp-pro:activity
 ```
 
+Only the command category and a short description are recorded — never raw command text, argument values, or file contents — so credentials typed on the command line are not written to the log. Files matching `excludePaths` (including `.env*`, `*.pem`, `*.key`) are skipped entirely.
+
 **For `off`:**
 Read `.nemp-pro/config.json`, set `autoCapture.enabled = false`, write back.
 
@@ -112,7 +114,13 @@ If `.nemp-pro/config.json` doesn't exist, create it:
       "node_modules/**",
       ".git/**",
       "*.log",
-      ".nemp-pro/**"
+      ".nemp-pro/**",
+      ".env",
+      ".env.*",
+      "*.pem",
+      "*.key",
+      "id_rsa*",
+      "credentials*"
     ]
   }
 }

@@ -1,23 +1,39 @@
 # Nemp Memory Plugin Sync Script
 # Syncs development files to BOTH Claude Code marketplace and cache folders
 
-$SourceCommands = "C:\Users\SukinShetty\Nemp-memory\commands"
-$SourceHooks = "C:\Users\SukinShetty\Nemp-memory\.claude-plugin\hooks"
-$SourcePluginJson = "C:\Users\SukinShetty\Nemp-memory\.claude-plugin\plugin.json"
+# Source: this repository (the folder containing this script)
+$RepoRoot = $PSScriptRoot
+$SourceCommands = Join-Path $RepoRoot "commands"
+$SourceHooks = Join-Path $RepoRoot ".claude-plugin\hooks"
+$SourcePluginJson = Join-Path $RepoRoot ".claude-plugin\plugin.json"
 
-# Destination folders
-$MarketplaceCommands = "C:\Users\SukinShetty\.claude\plugins\marketplaces\nemp-memory\commands"
-$MarketplaceHooks = "C:\Users\SukinShetty\.claude\plugins\marketplaces\nemp-memory\.claude-plugin\hooks"
-$MarketplacePlugin = "C:\Users\SukinShetty\.claude\plugins\marketplaces\nemp-memory\.claude-plugin\plugin.json"
-$CacheCommands = "C:\Users\SukinShetty\.claude\plugins\cache\nemp-memory\nemp\0.3.0\commands"
-$CacheHooks = "C:\Users\SukinShetty\.claude\plugins\cache\nemp-memory\nemp\0.3.0\.claude-plugin\hooks"
-$CachePlugin = "C:\Users\SukinShetty\.claude\plugins\cache\nemp-memory\nemp\0.3.0\.claude-plugin\plugin.json"
+# Version comes from plugin.json so the cache path never goes stale
+$PluginVersion = (Get-Content $SourcePluginJson -Raw | ConvertFrom-Json).version
+
+# Destination folders (current user's Claude Code install)
+$ClaudeRoot = Join-Path $env:USERPROFILE ".claude\plugins"
+$MarketplaceRoot = Join-Path $ClaudeRoot "marketplaces\nemp-memory"
+$CacheRoot = Join-Path $ClaudeRoot "cache\nemp-memory\nemp\$PluginVersion"
+
+$MarketplaceCommands = Join-Path $MarketplaceRoot "commands"
+$MarketplaceHooks = Join-Path $MarketplaceRoot ".claude-plugin\hooks"
+$MarketplacePlugin = Join-Path $MarketplaceRoot ".claude-plugin\plugin.json"
+$CacheCommands = Join-Path $CacheRoot "commands"
+$CacheHooks = Join-Path $CacheRoot ".claude-plugin\hooks"
+$CachePlugin = Join-Path $CacheRoot ".claude-plugin\plugin.json"
 
 Write-Host "=== Nemp Memory Plugin Sync ===" -ForegroundColor Cyan
 Write-Host ""
 
 # Ensure all destination directories exist before copying
-$allDirs = @($MarketplaceCommands, $MarketplaceHooks, (Split-Path $MarketplacePlugin))
+$allDirs = @(
+    $MarketplaceCommands,
+    $MarketplaceHooks,
+    (Split-Path $MarketplacePlugin),
+    $CacheCommands,
+    $CacheHooks,
+    (Split-Path $CachePlugin)
+)
 foreach ($dir in $allDirs) {
     if (-not (Test-Path $dir)) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -58,5 +74,5 @@ Write-Host "  Copied: plugin.json to marketplace + cache" -ForegroundColor Green
 Write-Host ""
 
 Write-Host "=== Sync Complete ===" -ForegroundColor Cyan
-Write-Host "  Marketplace: ~/.claude/plugins/marketplaces/nemp-memory/" -ForegroundColor Gray
-Write-Host "  Cache: ~/.claude/plugins/cache/nemp-memory/nemp/0.3.0/" -ForegroundColor Gray
+Write-Host "  Marketplace: $MarketplaceRoot" -ForegroundColor Gray
+Write-Host "  Cache: $CacheRoot" -ForegroundColor Gray

@@ -1,5 +1,6 @@
-# Nemp local data (never commit user memories)
+# Nemp local data (never commit user memories, licenses, or activity logs)
 .nemp/
+.nemp-pro/
 
 # Claude Code local settings
 .claude/
