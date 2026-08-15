@@ -53,8 +53,14 @@ Before generating any export file, perform these steps to load and prepare memor
 Read `.nemp/memories.json` using the Read tool:
 
 ```bash
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "MEMORIES_MISSING"
+else
+  cat .nemp/memories.json || echo "MEMORIES_READ_FAILED"
+fi
 ```
+
+On `MEMORIES_READ_FAILED`, stop and report `❌ .nemp/memories.json exists but could not be read (<reason>).` Do not fall through to the init prompt below, and do not write any export file — an export generated from an empty read overwrites AGENTS.md / the Cursor rule / .windsurfrules with nothing.
 
 If the file does not exist, stop and show:
 
@@ -378,20 +384,30 @@ Check which export files exist and their last modified timestamps. Do not modify
 Run a combined existence and timestamp check:
 
 ```bash
-ls -l AGENTS.md .cursor/rules/nemp-memory.mdc .windsurfrules 2>/dev/null
+for f in AGENTS.md .cursor/rules/nemp-memory.mdc .windsurfrules; do
+  if [ ! -e "$f" ]; then
+    echo "MISSING $f"
+  else
+    ls -l "$f" || echo "STAT_FAILED $f"
+  fi
+done
 ```
 
-For each file, note whether it exists and extract its last-modified timestamp.
+For each file, note whether it exists and extract its last-modified timestamp. `STAT_FAILED` means the file exists but could not be inspected — report that reason rather than listing the file as missing.
 
 ### Step 9e: Read Auto-Export Config (Optional)
 
 Check whether `.nemp-pro/config.json` exists:
 
 ```bash
-[ -f ".nemp-pro/config.json" ] && cat .nemp-pro/config.json || echo "NO_PRO_CONFIG"
+if [ ! -f ".nemp-pro/config.json" ]; then
+  echo "NO_PRO_CONFIG"
+else
+  cat .nemp-pro/config.json || echo "PRO_CONFIG_READ_FAILED"
+fi
 ```
 
-If the file exists, read the `autoExport` settings to determine which targets are enabled.
+If the file exists, read the `autoExport` settings to determine which targets are enabled. On `PRO_CONFIG_READ_FAILED` or invalid JSON, report `⚠️ .nemp-pro/config.json could not be read (<reason>)` instead of displaying auto-export as disabled.
 
 ### Step 10e: Display Status
 
@@ -519,7 +535,8 @@ User: `/nemp-pro:export --codex`
 
 - **No .nemp/memories.json**: Show init prompt (see Step 2) and stop.
 - **Empty memories after filtering extinct**: Export an empty file with only the header and footer lines. Inform user: `⚠️ All memories are extinct or no memories exist. Exported empty file.`
-- **Write permission error**: Report the OS error and suggest checking file permissions.
+- **Write permission error**: Report the OS error, name the file that failed, and list which targets were and were not written. Never summarize a partially failed `--all` run as a success.
+- **memories.json unreadable (exists but read fails)**: Report the OS error and stop before writing any target.
 - **Malformed memories.json (invalid JSON)**: Report: `❌ memories.json is not valid JSON. Check the file for syntax errors.` and stop.
 - **Old flat-object format**: Handle transparently via the backward-compatibility logic in Step 3.
 - **.cursor/rules/ directory cannot be created**: Report error and suggest creating the directory manually.
@@ -536,7 +553,7 @@ User: `/nemp-pro:export --codex`
 
 **Write tool usage:** Use the Write tool for creating or overwriting export files. Never use Bash redirection or echo for file writes.
 
-**Directory creation for Cursor:** Always run `mkdir -p .cursor/rules` before writing the MDC file, even if it appears to already exist, to avoid path errors.
+**Directory creation for Cursor:** Always run `mkdir -p .cursor/rules || echo "CURSOR_DIR_CREATE_FAILED"` before writing the MDC file, even if it appears to already exist, to avoid path errors. On `CURSOR_DIR_CREATE_FAILED`, skip the Cursor target and report the failure explicitly instead of attempting the write and ignoring its result.
 
 **CLAUDE.md sync in --all:** Follow the same section-detection logic as `/nemp:export` — find and replace only the `## Project Context (via Nemp Memory)` section, preserving all other content.
 

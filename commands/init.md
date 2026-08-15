@@ -24,8 +24,14 @@ echo "=== FILES ===" && ls package.json tsconfig.json next.config.* vite.config.
 
 **IMPORTANT: This is the ONLY file you need to read for detection. DO NOT read README.md, .env files, or scan directories.**
 ```bash
-[ -f "package.json" ] && cat package.json
+if [ ! -f "package.json" ]; then
+  echo "PACKAGE_JSON_MISSING"
+else
+  cat package.json || echo "PACKAGE_JSON_READ_FAILED"
+fi
 ```
+
+`PACKAGE_JSON_MISSING` → follow the Error Handling section (manual-save prompt). `PACKAGE_JSON_READ_FAILED`, or contents that are not valid JSON → report `⚠️ package.json could not be read/parsed (<reason>) — stack detection skipped` instead of silently reporting "none detected" for every field.
 
 From package.json, detect everything using the tables in Step 3.
 
@@ -157,17 +163,21 @@ Only include keys for things actually detected. Compress all values to under 100
 
 Write this to `.nemp/memories.json` in a single operation:
 ```bash
-mkdir -p .nemp
+mkdir -p .nemp || echo "NEMP_DIR_CREATE_FAILED"
 ```
 
-Then use the Write tool to save the complete JSON.
+On `NEMP_DIR_CREATE_FAILED`, **STOP** and report that `.nemp/` could not be created (check permissions).
 
-If `.nemp/memories.json` already exists, merge: preserve existing keys, only add/update detected keys.
+Then use the Write tool to save the complete JSON. If the write fails, report the error and do not print the success summary.
+
+If `.nemp/memories.json` already exists, merge: preserve existing keys, only add/update detected keys. If the existing file cannot be read or parsed, **STOP** — report the reason and do not write. Overwriting it would discard every memory the user already saved.
 
 ### Step 6: Log the Init Operation
 ```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] INIT agent=nemp-init memories_saved=<count>" >> .nemp/access.log
+mkdir -p .nemp && echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] INIT agent=nemp-init memories_saved=<count>" >> .nemp/access.log || echo "ACCESS_LOG_WRITE_FAILED"
 ```
+
+On `ACCESS_LOG_WRITE_FAILED`, continue but report `⚠️ access.log not updated (<reason>)`.
 
 ### Step 7: Generate MEMORY.md Index
 
@@ -199,8 +209,14 @@ Create or update `.nemp/MEMORY.md`:
 
 After saving all memories, check:
 ```bash
-[ -f ".nemp/config.json" ] && cat .nemp/config.json
+if [ ! -f ".nemp/config.json" ]; then
+  echo "CONFIG_MISSING"
+else
+  cat .nemp/config.json || echo "CONFIG_READ_FAILED"
+fi
 ```
+
+`CONFIG_MISSING` → auto-sync is off, skip. `CONFIG_READ_FAILED` or invalid JSON → skip the sync and warn `⚠️ Could not read .nemp/config.json (<reason>) — auto-sync skipped`.
 
 If `"autoSync": true`, generate and update CLAUDE.md with all memories grouped by category. Same logic as save.md.
 
@@ -224,6 +240,13 @@ package-manager: pnpm
 - All memories get `agent_id: "nemp-init"` and `tags: ["auto-detected"]`
 
 ## Error Handling
+
+Report every failure with its cause; never show `✓ Nemp initialized!` for a run where memories, MEMORY.md, or CLAUDE.md failed to write.
+
+- `package.json` unreadable or invalid JSON → report the reason; do not present it as "nothing detected"
+- Existing `.nemp/memories.json` unreadable or invalid JSON → abort before writing
+- `.nemp/` cannot be created, or any write fails → report the path and OS error
+- access.log append fails → warn, but keep the saved memories
 
 If no package.json found:
 ⚠️ No package.json found.

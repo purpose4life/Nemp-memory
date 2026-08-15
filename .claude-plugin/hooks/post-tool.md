@@ -21,6 +21,8 @@ First, check if auto-capture is enabled by reading `.nemp-pro/config.json`.
 
 **If the file doesn't exist or `autoCapture.enabled` is `false`, skip to Part B.**
 
+**If the file exists but cannot be read or is not valid JSON,** skip to Part B but output `Nemp auto-capture skipped: .nemp-pro/config.json unreadable (<reason>)`. An unreadable config is not the same as auto-capture being disabled.
+
 ### 2. Analyze Tool Action (if enabled)
 
 Capture metadata about what happened based on the tool:
@@ -66,7 +68,9 @@ Skip capturing for:
 Read existing activity log from `.nemp-pro/activity.log`, parse as JSON array.
 If file doesn't exist, start with empty array `[]`.
 
-Append the new entry to the array and write back to `.nemp-pro/activity.log`.
+**If the file exists but cannot be read, or does not parse as a JSON array, do NOT start from `[]`** — writing back would discard the entire recorded history. Skip the append and output `Nemp auto-capture failed: .nemp-pro/activity.log unreadable (<reason>)`.
+
+Append the new entry to the array and write back to `.nemp-pro/activity.log`. If the write fails, output `Nemp auto-capture failed: could not write .nemp-pro/activity.log (<reason>)` and continue to Part B.
 
 **Activity Log Format:**
 ```json
@@ -105,10 +109,16 @@ Do NOT capture activities for:
 Read `.nemp/config.json` and check if `autoSync === true`.
 
 ```bash
-[ -f ".nemp/config.json" ] && cat .nemp/config.json
+if [ ! -f ".nemp/config.json" ]; then
+  echo "CONFIG_MISSING"
+else
+  cat .nemp/config.json || echo "CONFIG_READ_FAILED"
+fi
 ```
 
-**If the file doesn't exist or `autoSync` is `false` or not set, STOP HERE.**
+**If `CONFIG_MISSING`, or `autoSync` is `false` or not set, STOP HERE** (silently — this is the normal disabled state).
+
+**If `CONFIG_READ_FAILED` or the config is not valid JSON, STOP but output `Nemp auto-sync skipped: .nemp/config.json unreadable (<reason>)`.** Do not treat an unreadable config as auto-sync being off.
 
 ### 2. Check If Sync Should Trigger
 
@@ -127,8 +137,14 @@ When auto-sync triggers:
 
 **Step 3a: Read all memories**
 ```bash
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "MEMORIES_MISSING"
+else
+  cat .nemp/memories.json || echo "MEMORIES_READ_FAILED"
+fi
 ```
+
+On `MEMORIES_MISSING` there is nothing to sync — stop. On `MEMORIES_READ_FAILED` or invalid JSON, **abort the sync** and output `Nemp auto-sync failed: could not read .nemp/memories.json (<reason>)`. Generating the section from an empty store would replace the Nemp block in CLAUDE.md with nothing.
 
 **Step 3b: Generate the Nemp section**
 
@@ -156,8 +172,14 @@ For organizing memories, use these categories based on key names:
 
 **Step 3c: Check CLAUDE.md**
 ```bash
-[ -f "CLAUDE.md" ] && cat CLAUDE.md
+if [ ! -f "CLAUDE.md" ]; then
+  echo "CLAUDE_MD_MISSING"
+else
+  cat CLAUDE.md || echo "CLAUDE_MD_READ_FAILED"
+fi
 ```
+
+On `CLAUDE_MD_READ_FAILED`, **abort the sync** and output `Nemp auto-sync failed: could not read CLAUDE.md (<reason>)`. Do not take the "does not exist" branch below — that would overwrite the user's hand-written CLAUDE.md with only the Nemp section.
 
 **Step 3d: Update CLAUDE.md**
 
@@ -170,8 +192,8 @@ For organizing memories, use these categories based on key names:
 **IMPORTANT:** This hook should operate mostly silently.
 
 - Do NOT output verbose messages
-- After sync completes, output ONLY: `Synced`
-- If there's an error, report it briefly
+- After sync completes **successfully**, output ONLY: `Synced`
+- If any step fails, output a one-line error naming the file and the reason (e.g. `Nemp auto-sync failed: could not write CLAUDE.md (permission denied)`). Silence is reserved for success and for the normal disabled state — never report `Synced` after a failed or aborted sync.
 
 ### 5. Exclusion Rules for Auto-Sync
 
@@ -189,6 +211,8 @@ Do NOT trigger auto-sync for:
 Read `.nemp-pro/config.json` and check if `autoExport.enabled === true`.
 
 **If the file doesn't exist or `autoExport.enabled` is `false`, STOP (skip Part C).**
+
+**If the file exists but cannot be read or is not valid JSON,** stop Part C and output `Nemp auto-export skipped: .nemp-pro/config.json unreadable (<reason>)`.
 
 ### 2. Check If Export Should Trigger
 
@@ -211,8 +235,10 @@ For each target, perform the export (same logic as `/nemp-pro:export --<target>`
 **For "cursor":** Generate `.cursor/rules/nemp-memory.mdc` from memories
 **For "windsurf":** Generate `.windsurfrules` from memories
 
+If a configured target is not one of `codex`, `cursor`, or `windsurf`, do not ignore it — output `Nemp auto-export: unknown target '<target>' skipped` so a typo in the config cannot silently disable exporting.
+
 **Memory reading logic:**
-1. Read `.nemp/memories.json`
+1. Read `.nemp/memories.json`. If it exists but cannot be read or does not parse, abort Part C entirely and output `Nemp auto-export failed: could not read .nemp/memories.json (<reason>)`. Exporting from an empty store would blank out AGENTS.md / the Cursor rule / .windsurfrules.
 2. Parse `memories` array
 3. Skip memories where `vitality.state === "extinct"` (if field exists)
 4. Group by `type` field; typeless → "Other"
@@ -250,14 +276,14 @@ alwaysApply: true
 
 ### 4. Update lastExport Timestamp
 
-After export completes, update `autoExport.lastExport` in `.nemp-pro/config.json` to current ISO timestamp.
+After **every** configured target has been exported successfully, update `autoExport.lastExport` in `.nemp-pro/config.json` to the current ISO timestamp. If any target failed, leave `lastExport` unchanged so the stale state is visible, and report which targets failed. If the config write itself fails, output `Nemp auto-export: lastExport not updated (<reason>)`.
 
 ### 5. Silent Operation
 
 **IMPORTANT:** This hook operates silently.
 - Do NOT output verbose messages
-- After export completes, output ONLY: `Exported` (or `Synced | Exported` if both Part B and C ran)
-- If there's an error reading memories, report it briefly and continue
+- After export completes **successfully for all targets**, output ONLY: `Exported` (or `Synced | Exported` if both Part B and C ran)
+- On any error (reading memories, creating a directory, writing a target, updating the config), output a one-line message naming the file and the reason. Never output `Exported` when one or more targets failed — report `Exported (<n> of <m> targets) — failed: <target>: <reason>` instead.
 
 ---
 

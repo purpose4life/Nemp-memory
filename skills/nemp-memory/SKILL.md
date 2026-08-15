@@ -92,19 +92,45 @@ Log every operation to `.nemp/access.log` with timestamp, operation, key, and ag
 
 
 
+\## Error Handling
+
+
+
+Distinguish \*\*missing\*\* from \*\*broken\*\*. A file that does not exist is an empty state; a file that exists but cannot be read or parsed is an error.
+
+
+
+\- \*\*Read failure or invalid JSON\*\*: STOP. Report the path and the reason. Never continue to a write — rewriting a store you could not read deletes every memory in it.
+
+\- \*\*Missing file\*\*: safe to treat as empty and initialize.
+
+\- \*\*Write failure\*\*: report the path and the OS error, and do not print a success message ("saved", "synced", "exported", "activated").
+
+\- \*\*Partial success\*\*: name what succeeded and what failed. Never summarize a partially failed operation as complete.
+
+\- \*\*Best-effort steps\*\* (access log append, `MEMORY.md` regeneration, auto-sync, auto-export): a failure here does not undo a completed memory write, but must still be surfaced as a warning alongside the result.
+
+\- \*\*Skipped checks\*\* (e.g. a validator that is unavailable): report as skipped, never as passed.
+
+\- Shell reads must not use `[ -f f ] && cat f || echo FALLBACK` — a failing `cat` takes the same branch as a missing file. Use an explicit `if [ ! -f f ]; then echo MISSING; else cat f || echo READ\_FAILED; fi`.
+
+
+
 \## Critical Rules
 
 
 
 1\. ALL data stays local. Never make network calls.
 
-2\. Create `.nemp/` directory if it doesn't exist.
+2\. Create `.nemp/` directory if it doesn't exist — and stop with an error if creating it fails.
 
-3\. Always read before write to avoid overwriting other agents' memories.
+3\. Always read before write to avoid overwriting other agents' memories. If the read fails, abort the write.
 
 4\. Compress aggressively — keep values under 200 chars.
 
-5\. Log every operation to `.nemp/access.log`.
+5\. Log every operation to `.nemp/access.log`, and warn if the append fails.
 
-6\. Regenerate `.nemp/MEMORY.md` after every write/delete.
+6\. Regenerate `.nemp/MEMORY.md` after every write/delete, reporting any failure to do so.
+
+7\. Never report success for an operation that failed or was aborted.
 

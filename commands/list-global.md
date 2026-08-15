@@ -20,11 +20,13 @@ When the user invokes `/nemp:list-global`, follow these steps:
 
 ```bash
 if [ -f "$HOME/.nemp/memories.json" ]; then
-  cat "$HOME/.nemp/memories.json"
+  cat "$HOME/.nemp/memories.json" || echo "GLOBAL_MEMORIES_READ_FAILED"
 else
   echo '{"memories":[]}'
 fi
 ```
+
+On `GLOBAL_MEMORIES_READ_FAILED`, or contents that are not valid JSON, report the read failure with its reason instead of showing the empty state — `Total: 0 global memories` for a store that exists but failed to load is a silent data-loss report.
 
 ### 2. Format Output
 

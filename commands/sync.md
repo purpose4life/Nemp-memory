@@ -37,8 +37,22 @@ Extract the mode from arguments:
 Check if CLAUDE.md exists and read its contents:
 
 ```bash
-[ -f "CLAUDE.md" ] && cat CLAUDE.md || echo "CLAUDE_MD_NOT_FOUND"
+if [ ! -f "CLAUDE.md" ]; then
+  echo "CLAUDE_MD_NOT_FOUND"
+else
+  cat CLAUDE.md || echo "CLAUDE_MD_READ_FAILED"
+fi
 ```
+
+If `CLAUDE_MD_READ_FAILED` is printed, CLAUDE.md exists but could not be read. **STOP** and report:
+
+```
+❌ CLAUDE.md exists but could not be read (<reason>).
+
+Sync aborted so nothing is overwritten. Check file permissions and retry.
+```
+
+Do not fall through to the "no CLAUDE.md" path — continuing would rewrite CLAUDE.md from memories and destroy the user's hand-written content.
 
 If CLAUDE.md doesn't exist:
 ```
@@ -89,8 +103,15 @@ Scan the user content for importable information. Look for patterns like:
 ### Step 5: Load Existing Nemp Memories
 
 ```bash
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json || echo "{}"
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "MEMORIES_MISSING"
+else
+  cat .nemp/memories.json || echo "MEMORIES_READ_FAILED"
+fi
 ```
+
+- `MEMORIES_MISSING` → start from an empty memory set (this is the only case where empty is correct).
+- `MEMORIES_READ_FAILED`, or contents that are not valid JSON → **STOP** the sync and report the reason. Never treat an unreadable or malformed memories file as empty: the later steps write this file back and would erase every stored memory.
 
 ### Step 6: Import New Memories
 
@@ -116,8 +137,12 @@ Track what was imported for the summary.
 Scan the actual project state by reading configuration files:
 
 ```bash
-# Check for package.json
-[ -f "package.json" ] && cat package.json
+# Check for package.json (an unreadable file is not the same as an absent one)
+if [ ! -f "package.json" ]; then
+  echo "PACKAGE_JSON_MISSING"
+else
+  cat package.json || echo "PACKAGE_JSON_READ_FAILED"
+fi
 
 # Check for tsconfig
 [ -f "tsconfig.json" ] && echo "TYPESCRIPT: true"
@@ -127,6 +152,8 @@ Scan the actual project state by reading configuration files:
 [ -f "vite.config.ts" ] || [ -f "vite.config.js" ] && echo "VITE: true"
 [ -f "tailwind.config.js" ] || [ -f "tailwind.config.ts" ] && echo "TAILWIND: true"
 ```
+
+On `PACKAGE_JSON_READ_FAILED` (or unparseable JSON), report `⚠️ package.json could not be read (<reason>) — stack detection incomplete` and do not present the detected stack as authoritative. Never report an unreadable package.json as "no package.json detected".
 
 Extract actual values from package.json:
 - `dependencies` and `devDependencies` for frameworks, ORMs, auth libraries
@@ -269,10 +296,12 @@ Group memories by:
 Save the updated memories to `.nemp/memories.json`:
 
 ```bash
-mkdir -p .nemp
+mkdir -p .nemp || echo "NEMP_DIR_CREATE_FAILED"
 ```
 
-Use the Write tool to save the JSON file.
+If `NEMP_DIR_CREATE_FAILED` is printed, **STOP** and report that `.nemp/` could not be created (check permissions) — do not report a successful sync.
+
+Use the Write tool to save the JSON file. If the write fails, report the error and state explicitly that memories were NOT saved.
 
 ### Step 14: Show Summary
 
@@ -399,10 +428,14 @@ Run /nemp:sync to update CLAUDE.md with all memories.
 
 ## Error Handling
 
+Every failure must be reported with its cause. A partially completed sync must never be summarized as `✅ Sync Complete`.
+
 - **No CLAUDE.md**: Prompt to create one with `/nemp:export`
+- **CLAUDE.md unreadable**: Abort — do not regenerate it from memories
 - **No memories.json**: Initialize empty memories
+- **memories.json unreadable or invalid JSON**: Abort before any write; report the reason (and line number when the parser gives one). Never substitute an empty memory set.
 - **Parse errors**: Report the specific issue and line number if possible
-- **Write permission**: Report error and suggest checking permissions
+- **Write permission**: Report error, name the file that failed, and state which parts of the sync did not happen
 - **Empty user content**: Inform user there's nothing to import outside Nemp section
 
 ## Conflict Resolution Tips

@@ -21,6 +21,12 @@ You are an intelligent pattern analyzer. Examine the user's recent activity and 
 
 Read the activity log from `.nemp/activity.log` or `.nemp-pro/activity.log`.
 
+If an activity log exists but cannot be read, or does not parse, stop and report it — do not show the "No Activity Log Found" message below, which would wrongly imply capture is not enabled:
+
+```
+❌ Could not read <path>: <reason (permission denied / invalid JSON at position N)>
+```
+
 If no activity log exists:
 ```
 No Activity Log Found
@@ -534,8 +540,16 @@ Auto-saving suggestions...
 Before saving, check if a memory with the same key exists:
 
 ```bash
-# Read .nemp/memories.json to check for duplicates
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "MEMORIES_MISSING"
+else
+  cat .nemp/memories.json || echo "MEMORIES_READ_FAILED"
+fi
 ```
+
+`MEMORIES_MISSING` → no duplicates possible; create the store on write. `MEMORIES_READ_FAILED` or invalid JSON → **stop before saving anything** and report the path and reason. Saving on top of a store you could not read would drop every existing memory.
+
+Report any failed save (including `--auto` runs) with the path and OS error, and list which suggestions were actually saved — never print the completion message below for suggestions that failed to write.
 
 If duplicate found:
 ```

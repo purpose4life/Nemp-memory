@@ -32,20 +32,28 @@ This memory will be available in ALL projects.
 Create the ~/.nemp directory if it doesn't exist:
 
 ```bash
-mkdir -p "$HOME/.nemp"
+mkdir -p "$HOME/.nemp" || echo "GLOBAL_DIR_CREATE_FAILED"
 ```
+
+On `GLOBAL_DIR_CREATE_FAILED`, **STOP** and report that `~/.nemp` could not be created (with the reason) — suggest a project-level `/nemp:save` instead.
 
 ### 4. Read or Initialize Storage
 Check if the storage file exists and read it:
 
 ```bash
 if [ -f "$HOME/.nemp/memories.json" ]; then
-  cat "$HOME/.nemp/memories.json"
+  cat "$HOME/.nemp/memories.json" || echo "GLOBAL_MEMORIES_READ_FAILED"
 else
-  echo '{"memories":[]}' > "$HOME/.nemp/memories.json"
-  echo '{"memories":[]}'
+  if echo '{"memories":[]}' > "$HOME/.nemp/memories.json"; then
+    echo '{"memories":[]}'
+  else
+    echo "GLOBAL_MEMORIES_INIT_FAILED"
+  fi
 fi
 ```
+
+- `GLOBAL_MEMORIES_READ_FAILED`, or contents that are not valid JSON → **STOP.** Report the reason and do not write; the save rewrites the whole file, so continuing would erase every global memory.
+- `GLOBAL_MEMORIES_INIT_FAILED` → **STOP.** Report that global storage could not be created.
 
 ### 5. Create Memory Entry
 Create a memory object with this structure:
@@ -89,7 +97,8 @@ Memory saved globally: preferred-editor
 ## Error Handling
 - If key is missing: Ask user to provide a key
 - If value is missing: Ask user to provide a value
-- If write fails: Report the error and suggest checking permissions
+- If `~/.nemp/memories.json` exists but cannot be read or parsed: Abort the save and report the reason — never treat it as an empty store
+- If write fails: Report the error (path + OS error), and do not print a success line
 - If HOME directory cannot be determined: Report error and suggest using project-level save instead
 
 ## When to Use Global vs Project Memories

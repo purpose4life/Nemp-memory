@@ -20,11 +20,21 @@ When the user invokes `/nemp:list`, follow these steps:
 ### 1. Load Memories from Both Locations
 ```bash
 # Check and read project memories
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "PROJECT_MEMORIES_MISSING"
+else
+  cat .nemp/memories.json || echo "PROJECT_MEMORIES_READ_FAILED"
+fi
 
 # Check and read global memories
-[ -f "$HOME/.nemp/memories.json" ] && cat $HOME/.nemp/memories.json
+if [ ! -f "$HOME/.nemp/memories.json" ]; then
+  echo "GLOBAL_MEMORIES_MISSING"
+else
+  cat "$HOME/.nemp/memories.json" || echo "GLOBAL_MEMORIES_READ_FAILED"
+fi
 ```
+
+`*_MISSING` → show that store as empty. `*_READ_FAILED` or invalid JSON → show the store as **unreadable with the reason**, not as `Total: 0 memories`. Reporting a broken store as empty is how users conclude their memories were lost.
 
 ### 2. Format Output
 
@@ -45,7 +55,7 @@ Total: 4 memories across all sources
 
 ### 3. Update MEMORY.md Index
 
-**After listing, regenerate `.nemp/MEMORY.md` to keep the index current.**
+**After listing, regenerate `.nemp/MEMORY.md` to keep the index current.** Skip regeneration for any store that failed to load (a partial index is worse than a stale one), and report `⚠️ MEMORY.md not regenerated: <reason>` if the write fails.
 ```markdown
 # Nemp Memory Index
 
