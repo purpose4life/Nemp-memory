@@ -20,6 +20,14 @@ View or manage the captured activity log.
 
 Read `.nemp-pro/activity.log` file. If it doesn't exist, inform user that no activities have been captured yet.
 
+If the file exists but cannot be read, or does not parse as a JSON array, report it as an error naming the path and the reason:
+
+```
+❌ Could not read .nemp-pro/activity.log: <reason (permission denied / invalid JSON at position N)>
+```
+
+Do not fall through to the "no activities captured yet" message, and for the `clear` argument do not overwrite a log you failed to read.
+
 ### 2. Handle Arguments
 
 **Default (no argument):**

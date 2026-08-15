@@ -17,8 +17,14 @@ View the memory access audit trail showing all reads, writes, and deletes.
 
 ### 1. Read Access Log
 ```bash
-[ -f ".nemp/access.log" ] && tail -20 .nemp/access.log
+if [ ! -f ".nemp/access.log" ]; then
+  echo "ACCESS_LOG_MISSING"
+else
+  tail -20 .nemp/access.log || echo "ACCESS_LOG_READ_FAILED"
+fi
 ```
+
+On `ACCESS_LOG_READ_FAILED`, report that the log exists but could not be read, with the reason — do not show the "no access log yet" message below, which would wrongly suggest nothing has been recorded.
 
 If no log exists:
 📋 No access log yet.

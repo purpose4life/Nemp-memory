@@ -48,10 +48,14 @@ Auto-capture config is stored in: `.nemp-pro/config.json`
 
 **For `on`:**
 ```bash
-mkdir -p .nemp-pro
+mkdir -p .nemp-pro || echo "NEMP_PRO_DIR_CREATE_FAILED"
 ```
 
+On `NEMP_PRO_DIR_CREATE_FAILED`, **STOP** and report the reason instead of confirming "Auto-capture ENABLED".
+
 Read or create `.nemp-pro/config.json`, set `autoCapture.enabled = true`, write back.
+
+**Read before write.** If the config exists but cannot be read or is not valid JSON, **STOP** and report it — writing a fresh config would silently drop other sections such as `autoExport`. Only print the confirmation after the write succeeds; if the write fails, report the path and OS error.
 
 Confirm:
 ```
@@ -77,7 +81,7 @@ No automatic activity capture will occur.
 ```
 
 **For `status`:**
-Read `.nemp-pro/config.json` and display current state:
+Read `.nemp-pro/config.json` and display current state. A missing config means auto-capture is off; a config that exists but cannot be read or parsed is an error — report `⚠️ .nemp-pro/config.json could not be read (<reason>)` rather than showing `Enabled: No`. If `.nemp-pro/activity.log` cannot be read, show `Entries captured: unknown (<reason>)` rather than `0`.
 
 ```
 Auto-capture Status

@@ -46,7 +46,11 @@ Stop.
 
 ### Step 3: Save License
 
-Create or overwrite `.nemp/license.json` with:
+Ensure the storage directory exists, then create or overwrite `.nemp/license.json`:
+
+```bash
+mkdir -p .nemp || echo "NEMP_DIR_CREATE_FAILED"
+```
 
 ```json
 {
@@ -55,6 +59,16 @@ Create or overwrite `.nemp/license.json` with:
   "activated_at": "<current ISO-8601 timestamp>"
 }
 ```
+
+If the directory could not be created or the write failed, **stop** and report the path and OS error:
+
+```
+❌ Could not save license to .nemp/license.json: <reason>
+
+   Pro features are NOT activated. Check permissions on .nemp/ and retry.
+```
+
+Do not show the confirmation below unless the write succeeded.
 
 ### Step 4: Confirm Activation
 

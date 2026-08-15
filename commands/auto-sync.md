@@ -40,10 +40,12 @@ Auto-sync config is stored in: `.nemp/config.json`
 
 **For `on`:**
 ```bash
-mkdir -p .nemp
+mkdir -p .nemp || echo "NEMP_DIR_CREATE_FAILED"
 ```
 
-Read or create `.nemp/config.json`, set `autoSync = true`, write back.
+On `NEMP_DIR_CREATE_FAILED`, **STOP** and report the reason — do not print "Auto-sync ENABLED" when the config could not be stored.
+
+Read or create `.nemp/config.json`, set `autoSync = true`, write back. If the existing config cannot be read or is not valid JSON, **STOP** and report it rather than writing a fresh config — a blind write silently discards other settings such as `autoCapture`. Only confirm the new state after the write succeeds.
 
 Confirm:
 ```
@@ -105,8 +107,14 @@ Use the Read tool to check for existing config, then Write tool to update it.
 
 **Reading config:**
 ```bash
-[ -f ".nemp/config.json" ] && cat .nemp/config.json
+if [ ! -f ".nemp/config.json" ]; then
+  echo "CONFIG_MISSING"
+else
+  cat .nemp/config.json || echo "CONFIG_READ_FAILED"
+fi
 ```
+
+`CONFIG_MISSING` → treat auto-sync as disabled (and create the config on a write action). `CONFIG_READ_FAILED` or invalid JSON → report the error; for `status` do not display `Enabled: No`, and for `on`/`off` do not overwrite the file.
 
 **Merging config:**
 When updating, preserve any existing keys (like `autoCapture`) and only update `autoSync`.

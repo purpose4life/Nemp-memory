@@ -24,11 +24,13 @@ Read ONLY from global storage:
 
 ```bash
 if [ -f "$HOME/.nemp/memories.json" ]; then
-  cat "$HOME/.nemp/memories.json"
+  cat "$HOME/.nemp/memories.json" || echo "GLOBAL_MEMORIES_READ_FAILED"
 else
   echo '{"memories":[]}'
 fi
 ```
+
+On `GLOBAL_MEMORIES_READ_FAILED`, or contents that are not valid JSON, report that global storage could not be read and why. Do not answer "no global memories found" — that hides a broken store behind an empty result.
 
 ### 2. Search Strategy
 

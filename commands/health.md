@@ -39,8 +39,19 @@ Run /nemp:init to initialize Nemp Memory.
 ### Step 2: Check memories.json Exists and Is Valid JSON
 
 ```bash
-[ -f ".nemp/memories.json" ] && python3 -c "import json; data=json.load(open('.nemp/memories.json')); print(f'VALID_JSON entries={len(data)}')" 2>&1 || echo "MISSING_OR_INVALID"
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "MEMORIES_MISSING"
+elif ! command -v python3 >/dev/null 2>&1; then
+  echo "PYTHON3_UNAVAILABLE"
+else
+  python3 -c "import json; data=json.load(open('.nemp/memories.json')); print(f'VALID_JSON entries={len(data)}')" || echo "MEMORIES_INVALID_OR_UNREADABLE"
+fi
 ```
+
+The three failure modes are different diagnoses — report them as such:
+- `MEMORIES_MISSING` → ❌ file missing, prompt `/nemp:init`
+- `PYTHON3_UNAVAILABLE` → ⚠️ validation **skipped** (python3 not installed). Do not score this as a pass or a corruption.
+- `MEMORIES_INVALID_OR_UNREADABLE` → ❌ report the Python traceback message verbatim (it names the parse position or the OS error)
 
 **Checks:**
 - File exists → ✅ or ❌
@@ -108,8 +119,14 @@ For each memory entry in memories.json, verify:
 ### Step 5: Access Log Health
 
 ```bash
-[ -f ".nemp/access.log" ] && wc -l .nemp/access.log && head -1 .nemp/access.log && tail -1 .nemp/access.log || echo "NO_ACCESS_LOG"
+if [ ! -f ".nemp/access.log" ]; then
+  echo "NO_ACCESS_LOG"
+else
+  wc -l .nemp/access.log && head -1 .nemp/access.log && tail -1 .nemp/access.log || echo "ACCESS_LOG_READ_FAILED"
+fi
 ```
+
+`ACCESS_LOG_READ_FAILED` means the log exists but is unreadable — report it as an error, not as "no access log".
 
 **Checks:**
 - Log file exists → ✅ or ⚠️
@@ -121,8 +138,14 @@ For each memory entry in memories.json, verify:
 ### Step 6: Config Check
 
 ```bash
-[ -f ".nemp/config.json" ] && cat .nemp/config.json || echo "NO_CONFIG"
+if [ ! -f ".nemp/config.json" ]; then
+  echo "NO_CONFIG"
+else
+  cat .nemp/config.json || echo "CONFIG_READ_FAILED"
+fi
 ```
+
+`CONFIG_READ_FAILED` (or invalid JSON) is a failure to report, not a missing config.
 
 **Checks:**
 - Config file exists → ✅ or ⚠️
@@ -143,8 +166,16 @@ For each memory entry in memories.json, verify:
 ### Step 8: Global Memory Check
 
 ```bash
-[ -f "$HOME/.nemp/memories.json" ] && python3 -c "import json; data=json.load(open('$HOME/.nemp/memories.json')); print(f'VALID entries={len(data)}')" 2>&1 || echo "NO_GLOBAL"
+if [ ! -f "$HOME/.nemp/memories.json" ]; then
+  echo "NO_GLOBAL"
+elif ! command -v python3 >/dev/null 2>&1; then
+  echo "PYTHON3_UNAVAILABLE"
+else
+  python3 -c "import json; data=json.load(open('$HOME/.nemp/memories.json')); print(f'VALID entries={len(data)}')" || echo "GLOBAL_INVALID_OR_UNREADABLE"
+fi
 ```
+
+Same rule as Step 2: an unreadable or malformed global store is an error, and a missing python3 means the check was skipped — never silently counted as "no global memories".
 
 **Checks:**
 - Global memories exist → Report count or "none"
@@ -221,7 +252,9 @@ If no issues found:
 ## Error Handling
 
 - If `.nemp/` doesn't exist → Stop with init prompt
-- If memories.json is corrupted → Report error, suggest backup
+- If memories.json is corrupted → Report error with the parser message, suggest backup
+- If a file exists but cannot be read → Report it as an error with the reason; never report it as missing or empty
+- If a check could not run at all (e.g. python3 unavailable) → Mark it `⚠️ skipped`, exclude it from both the numerator and the denominator of the score, and say so in the report. A skipped check must never be rendered as a pass.
 - If any check fails → Continue other checks, report all issues
 
 ## Related Commands

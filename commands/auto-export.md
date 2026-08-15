@@ -52,10 +52,14 @@ The `autoExport` section:
 
 **For `on`:**
 ```bash
-mkdir -p .nemp-pro
+mkdir -p .nemp-pro || echo "NEMP_PRO_DIR_CREATE_FAILED"
 ```
 
+On `NEMP_PRO_DIR_CREATE_FAILED`, **STOP** and report the reason instead of confirming "Auto-export ENABLED".
+
 Read or create `.nemp-pro/config.json`, set `autoExport.enabled = true`, write back.
+
+**Read before write.** If the config exists but cannot be read or is not valid JSON, **STOP** and report it — a blind write would discard `autoCapture` settings and the existing `targets`/`lastExport` values. Only print the confirmation after the write succeeds; if the write fails, report the path and OS error and do not claim the setting changed.
 
 Read `autoExport.targets` from config to include in confirmation (default: `["codex"]`).
 
@@ -89,7 +93,7 @@ Run /nemp-pro:export --all to update manually.
 ```
 
 **For `status` (default):**
-Read `.nemp-pro/config.json` and display current state.
+Read `.nemp-pro/config.json` and display current state. A missing config means auto-export is off; a config that exists but cannot be read or parsed is an error — report `⚠️ .nemp-pro/config.json could not be read (<reason>)` instead of showing `Enabled: No`.
 
 Format `lastExport` as `YYYY-MM-DD HH:MM` if set, otherwise show `Never`.
 

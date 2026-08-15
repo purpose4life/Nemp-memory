@@ -21,11 +21,21 @@ When the user invokes `/nemp:recall`, follow these steps:
 Read from both storage locations and merge:
 ```bash
 # Read project memories if exists
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "PROJECT_MEMORIES_MISSING"
+else
+  cat .nemp/memories.json || echo "PROJECT_MEMORIES_READ_FAILED"
+fi
 
 # Read global memories if exists
-[ -f "$HOME/.nemp/memories.json" ] && cat $HOME/.nemp/memories.json
+if [ ! -f "$HOME/.nemp/memories.json" ]; then
+  echo "GLOBAL_MEMORIES_MISSING"
+else
+  cat "$HOME/.nemp/memories.json" || echo "GLOBAL_MEMORIES_READ_FAILED"
+fi
 ```
+
+`*_MISSING` → that store has no memories, continue with the other one. `*_READ_FAILED` or invalid JSON → do NOT report "memory not found": say which store could not be read and why, so the user can tell a missing memory apart from a broken store. Vitality updates (step 3b) write memories.json back — skip them entirely for a store that failed to load.
 
 ### 2. Search Strategy
 
@@ -52,8 +62,10 @@ Read from both storage locations and merge:
 
 After finding a match, append to `.nemp/access.log`:
 ```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] READ key=<key> agent=${CLAUDE_AGENT_NAME:-main} query=<original-query>" >> .nemp/access.log
+mkdir -p .nemp && echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] READ key=<key> agent=${CLAUDE_AGENT_NAME:-main} query=<original-query>" >> .nemp/access.log || echo "ACCESS_LOG_WRITE_FAILED"
 ```
+
+On `ACCESS_LOG_WRITE_FAILED`, still show the recalled memory but append `⚠️ access.log not updated (<reason>)` — a silent failure here means the audit trail quietly stops recording reads.
 
 ### 3b. Update Vitality Tracking
 

@@ -43,8 +43,14 @@ Before generating any export file, perform these steps to load and prepare memor
 Read `.nemp/memories.json`:
 
 ```bash
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "MEMORIES_MISSING"
+else
+  cat .nemp/memories.json || echo "MEMORIES_READ_FAILED"
+fi
 ```
+
+On `MEMORIES_READ_FAILED`, stop and report `❌ .nemp/memories.json exists but could not be read (<reason>).` Do not fall through to the "no memories" message below and do not write CLAUDE.md — exporting an empty section would wipe the Nemp section of a working CLAUDE.md.
 
 If the file does not exist, stop and show:
 
@@ -153,8 +159,14 @@ Use the table format for short values (< 80 chars) and the prose format for long
 ### Step 7a: Check for Existing CLAUDE.md
 
 ```bash
-[ -f "CLAUDE.md" ] && cat CLAUDE.md
+if [ ! -f "CLAUDE.md" ]; then
+  echo "CLAUDE_MD_MISSING"
+else
+  cat CLAUDE.md || echo "CLAUDE_MD_READ_FAILED"
+fi
 ```
+
+`CLAUDE_MD_MISSING` → create a new CLAUDE.md in step 8a. `CLAUDE_MD_READ_FAILED` → **STOP** and report the reason; writing without knowing the current contents would destroy the user's hand-written sections. `--replace` is the only mode allowed to proceed without reading, and only because the user explicitly asked for a full overwrite.
 
 ### Step 8a: Handle CLAUDE.md Updates
 
@@ -168,7 +180,7 @@ Use the table format for short values (< 80 chars) and the prose format for long
 
 ### Step 9a: Write CLAUDE.md
 
-Use the Write tool to save the updated content.
+Use the Write tool to save the updated content. If the write fails, report the path and the OS error and state that CLAUDE.md was NOT updated — never print the success block below after a failed write.
 
 ### Step 10a: Confirm to User
 

@@ -23,11 +23,21 @@ When the user invokes `/nemp:forget`, follow these steps:
 Search for the memory in both storage locations:
 ```bash
 # Check project memories
-[ -f ".nemp/memories.json" ] && cat .nemp/memories.json
+if [ ! -f ".nemp/memories.json" ]; then
+  echo "PROJECT_MEMORIES_MISSING"
+else
+  cat .nemp/memories.json || echo "PROJECT_MEMORIES_READ_FAILED"
+fi
 
 # Check global memories
-[ -f "$HOME/.nemp/memories.json" ] && cat $HOME/.nemp/memories.json
+if [ ! -f "$HOME/.nemp/memories.json" ]; then
+  echo "GLOBAL_MEMORIES_MISSING"
+else
+  cat "$HOME/.nemp/memories.json" || echo "GLOBAL_MEMORIES_READ_FAILED"
+fi
 ```
+
+If either store prints `*_READ_FAILED`, or its contents are not valid JSON, **STOP** before deleting anything and report which store failed and why. Deleting requires rewriting the whole file, so an unreadable store must never be treated as "key not found" — that path leads to overwriting it and losing every memory.
 
 ### 2. Handle Not Found
 
@@ -65,8 +75,10 @@ If confirmed:
 
 ### 5. Log the Delete Operation
 ```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] DELETE key=<key> agent=${CLAUDE_AGENT_NAME:-main}" >> .nemp/access.log
+mkdir -p .nemp && echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] DELETE key=<key> agent=${CLAUDE_AGENT_NAME:-main}" >> .nemp/access.log || echo "ACCESS_LOG_WRITE_FAILED"
 ```
+
+On `ACCESS_LOG_WRITE_FAILED`, keep the deletion but add `⚠️ access.log not updated (<reason>)` to the confirmation output. Never imply the delete was logged when it wasn't.
 
 ### 6. Check Auto-Sync Config (REQUIRED)
 
@@ -74,8 +86,14 @@ echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] DELETE key=<key> agent=${CLAUDE_AGENT_NAM
 
 After deleting the memory, read the config file:
 ```bash
-[ -f ".nemp/config.json" ] && cat .nemp/config.json
+if [ ! -f ".nemp/config.json" ]; then
+  echo "CONFIG_MISSING"
+else
+  cat .nemp/config.json || echo "CONFIG_READ_FAILED"
+fi
 ```
+
+`CONFIG_MISSING` → auto-sync is off, skip. `CONFIG_READ_FAILED` or invalid JSON → skip the sync but warn: `⚠️ Could not read .nemp/config.json (<reason>) — auto-sync skipped`.
 
 If `.nemp/config.json` exists and contains `"autoSync": true`:
 
@@ -140,7 +158,10 @@ Use AskUserQuestion with options:
 
 ## Error Handling
 - If key is missing: Ask user to provide a key
-- If file read/write fails: Report error with details
+- If a memories file exists but cannot be read or parsed: Abort with the reason. Never fall through to "memory not found" and never rewrite that file.
+- If file read/write fails: Report error with details (path + OS error) and state that the memory was NOT deleted
+- If the access-log append fails: Report `⚠️ access.log not updated (<reason>)`
+- If auto-sync or MEMORY.md regeneration fails: Report `⚠️ <step> failed: <reason>` — do not print the corresponding ✓ line
 - If user cancels: Acknowledge and do nothing
 
 ## Example

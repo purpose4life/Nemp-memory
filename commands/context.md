@@ -163,8 +163,10 @@ For each memory that matches and will be displayed to the user, update its vital
 
 **Log the operation:**
 ```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] CONTEXT_READ agent=${CLAUDE_AGENT_NAME:-main} query=<query> matched=<n>" >> .nemp/access.log
+mkdir -p .nemp && echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] CONTEXT_READ agent=${CLAUDE_AGENT_NAME:-main} query=<query> matched=<n>" >> .nemp/access.log || echo "ACCESS_LOG_WRITE_FAILED"
 ```
+
+On `ACCESS_LOG_WRITE_FAILED`, show the search results but add `⚠️ access.log not updated (<reason>)`. Likewise, if the vitality write-back fails, report `⚠️ vitality not updated: <reason>` rather than dropping it silently.
 
 ### 5. Display Results
 
@@ -254,20 +256,25 @@ You have 5 memories saved. Try:
   • Save new: /nemp:save kubernetes "your k8s notes"
 ```
 
-**Scenario C: Memory files don't exist or are corrupted**
+**Scenario C: Memory files exist but cannot be read or parsed**
+
+This is an error, not an empty result. Never fold it into "No matching memories found" — name the file and the reason:
+
 ```
 Context Search: "auth"
 
-Could not read memories.
+❌ Could not read .nemp/memories.json: <reason (permission denied / invalid JSON at line N)>
 
 Troubleshooting:
-  • Run /nemp:init to initialize project memories
-  • Check if .nemp/memories.json exists
-  • Ensure valid JSON format
+  • Check file permissions on .nemp/
+  • Fix the JSON syntax error, or move the file aside and re-run /nemp:init
+  • Global store searched: yes/no
 
 Create memories:
   /nemp:save <key> <value>
 ```
+
+If only one of the two stores failed, still show results from the healthy store and report the failed one alongside them. Skip the vitality write-back (step 4) for any store that failed to load.
 
 **Smart Suggestions Based on Query:**
 
@@ -402,18 +409,37 @@ esac
 PROJECT_MEMORIES=".nemp/memories.json"
 GLOBAL_MEMORIES="$HOME/.nemp/memories.json"
 
-# Read project memories (if exists)
+# Read project memories (if exists). An unreadable file is an error, not an empty store.
+PROJECT_ERROR=""
 if [ -f "$PROJECT_MEMORIES" ]; then
-  PROJECT_DATA=$(cat "$PROJECT_MEMORIES")
+  if ! PROJECT_DATA=$(cat "$PROJECT_MEMORIES" 2>&1); then
+    PROJECT_ERROR="$PROJECT_DATA"
+    PROJECT_DATA=""
+  fi
 else
   PROJECT_DATA="{}"
 fi
 
 # Read global memories (if exists)
+GLOBAL_ERROR=""
 if [ -f "$GLOBAL_MEMORIES" ]; then
-  GLOBAL_DATA=$(cat "$GLOBAL_MEMORIES")
+  if ! GLOBAL_DATA=$(cat "$GLOBAL_MEMORIES" 2>&1); then
+    GLOBAL_ERROR="$GLOBAL_DATA"
+    GLOBAL_DATA=""
+  fi
 else
   GLOBAL_DATA="{}"
+fi
+
+# Surface read failures instead of searching an empty string
+if [ -n "$PROJECT_ERROR" ]; then
+  echo "ERROR: could not read $PROJECT_MEMORIES: $PROJECT_ERROR" >&2
+fi
+if [ -n "$GLOBAL_ERROR" ]; then
+  echo "ERROR: could not read $GLOBAL_MEMORIES: $GLOBAL_ERROR" >&2
+fi
+if [ -n "$PROJECT_ERROR" ] && [ -n "$GLOBAL_ERROR" ]; then
+  exit 1
 fi
 
 # ═══════════════════════════════════════════════════════════

@@ -43,15 +43,21 @@ AFTER:  "PostgreSQL via Prisma ORM (migrations + schema)"
 Default to **project storage** if inside a git repository, otherwise use global storage.
 
 ### 3. Read or Initialize Storage
-Use Bash to check if the storage file exists and read it:
+Use Bash to check if the storage file exists and read it. Distinguish "file is absent" from "file exists but could not be read" — they need different handling:
 ```bash
 # For project storage
 if [ -f ".nemp/memories.json" ]; then
-  cat .nemp/memories.json
+  cat .nemp/memories.json || echo "MEMORIES_READ_FAILED"
 else
-  mkdir -p .nemp && echo '{}' > .nemp/memories.json
+  mkdir -p .nemp && echo '{}' > .nemp/memories.json || echo "MEMORIES_INIT_FAILED"
 fi
 ```
+
+**Handling the outcomes:**
+- File contents printed → continue.
+- `MEMORIES_READ_FAILED` (read error, e.g. permissions) → **STOP.** Report the failure and the file path. Do NOT continue with an empty memory set and do NOT write the file — that would delete every existing memory.
+- Contents are not valid JSON → **STOP** with the same rule. Report `❌ .nemp/memories.json is not valid JSON — refusing to overwrite it.` and suggest fixing or moving the file aside.
+- `MEMORIES_INIT_FAILED` → **STOP.** Report that storage could not be created and suggest checking directory permissions.
 
 ### 5. Detect Agent Identity
 
@@ -162,14 +168,22 @@ When UPDATING an existing key (not inserting new):
 ### 8. Write Back to Storage
 Write the updated memories array back to the JSON file using the Write tool.
 
+If the write fails, **STOP** and report the error verbatim (including the path and the OS error). Never continue to the remaining steps or print a success message when the write did not succeed.
+
 ### 9. Log the Write Operation
 
 **IMPORTANT: Always log write operations for audit trail.**
 
 Append to `.nemp/access.log`:
 ```bash
-echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] WRITE key=<key> agent=<agent_id> chars=<value_length>" >> .nemp/access.log
+mkdir -p .nemp && echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] WRITE key=<key> agent=<agent_id> chars=<value_length>" >> .nemp/access.log || echo "ACCESS_LOG_WRITE_FAILED"
 ```
+
+If `ACCESS_LOG_WRITE_FAILED` is printed, the audit entry was NOT written. The save itself still stands, but you must say so in the confirmation output:
+```
+⚠️ Could not write .nemp/access.log — this save is not in the audit trail (check permissions)
+```
+Do not claim the operation was logged when the append failed.
 
 ### 9b. Contradiction Check
 
@@ -195,8 +209,15 @@ Do NOT block the save. This is an informational warning only.
 
 Read the config file to check if auto-sync is enabled:
 ```bash
-[ -f ".nemp/config.json" ] && cat .nemp/config.json
+if [ ! -f ".nemp/config.json" ]; then
+  echo "CONFIG_MISSING"
+else
+  cat .nemp/config.json || echo "CONFIG_READ_FAILED"
+fi
 ```
+
+- `CONFIG_MISSING` → auto-sync is off, skip this step silently.
+- `CONFIG_READ_FAILED` or invalid JSON → do NOT assume auto-sync is off. Skip the sync and warn: `⚠️ Could not read .nemp/config.json (<reason>) — auto-sync skipped`.
 
 If `.nemp/config.json` exists and contains `"autoSync": true`:
 
@@ -262,7 +283,12 @@ Location: .nemp/memories.json (project)
 Total memories: 5
 
 ## Error Handling
+
+Never swallow an error. Every failure below must appear in the output with its cause.
+
 - If key is missing: Ask user to provide a key
 - If value is missing: Ask user to provide a value
-- If write fails: Report the error and suggest checking permissions
-- If auto-sync fails: Report briefly but don't fail the save operation
+- If `.nemp/memories.json` exists but cannot be read or is not valid JSON: **abort the save** and report the reason. Never treat an unreadable or malformed file as "no memories" — writing over it destroys data.
+- If the memories write fails: Report the error (path + OS error) and suggest checking permissions. Do not print a success line.
+- If the access-log append fails: Keep the save, but report `⚠️ access.log not updated (<reason>)`.
+- If auto-sync fails: Keep the save, but report `⚠️ CLAUDE.md sync failed: <reason>` — never report `✓ CLAUDE.md synced` unless CLAUDE.md was actually written.
